@@ -1532,7 +1532,7 @@
     if (loginGoogleBtn) {
       loginGoogleBtn.disabled = true;
     }
-    import('./sync.js?v=9')
+    import('./sync.js?v=10')
       .then(({ initCloudSync }) => {
         cloudSync = initCloudSync({
           onAuthChange(user) {

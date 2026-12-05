@@ -1,3 +1,4 @@
-firebase-config.js
 .env
 .env.local
+__pycache__/
+*.pyc

@@ -1,11 +1,11 @@
-const CACHE_NAME = 'notes-v9';
+const CACHE_NAME = 'notes-v10';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=9',
-  './app.js?v=9',
-  './firebase-config.js?v=9',
-  './sync.js?v=9',
+  './styles.css?v=10',
+  './app.js?v=10',
+  './firebase-config.js?v=10',
+  './sync.js?v=10',
   './manifest.json',
   './icon-180.png',
   './icon-192.png',
