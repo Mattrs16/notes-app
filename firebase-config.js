@@ -1,5 +1,5 @@
 window.FIREBASE_CONFIG = {
-  apiKey: "AIzaSyBcDOpbxVwbC_oEVmZZKFtpX-jkYfGaWtY",
+  apiKey: "AIzaSyAoT5FB6uHT4pwcCqdJYedCTk_z_8yHjpw",
   authDomain: "app-notes-8d074.firebaseapp.com",
   projectId: "app-notes-8d074",
   storageBucket: "app-notes-8d074.firebasestorage.app",
