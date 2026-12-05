@@ -109,7 +109,7 @@ export function initCloudSync(bridge) {
   });
 
   return {
-    async signIn({ selectAccount = false } = {}) {
+    signIn({ selectAccount = false } = {}) {
       const authProvider = new GoogleAuthProvider();
       if (selectAccount) {
         authProvider.setCustomParameters({ prompt: 'select_account' });
@@ -120,23 +120,18 @@ export function initCloudSync(bridge) {
         window.navigator.standalone === true ||
         window.matchMedia('(display-mode: standalone)').matches;
 
-      if (isiOS && isStandalone) {
-        await signInWithRedirect(auth, authProvider);
-        return;
-      }
-
-      try {
-        await signInWithPopup(auth, authProvider);
-      } catch (err) {
+      // In iOS standalone PWA on GitHub Pages, cross-origin signInWithRedirect is blocked by Safari ITP;
+      // call signInWithPopup synchronously inside the user gesture so the auth sheet completes cleanly.
+      return signInWithPopup(auth, authProvider).catch((err) => {
         if (
-          err?.code === 'auth/popup-blocked' ||
-          err?.code === 'auth/operation-not-supported-in-this-environment'
+          !(isiOS && isStandalone) &&
+          (err?.code === 'auth/popup-blocked' ||
+            err?.code === 'auth/operation-not-supported-in-this-environment')
         ) {
-          await signInWithRedirect(auth, authProvider);
-        } else {
-          throw err;
+          return signInWithRedirect(auth, authProvider);
         }
-      }
+        throw err;
+      });
     },
 
     async signOutUser() {

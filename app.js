@@ -32,9 +32,158 @@
       .replace(/>/g, '&gt;');
   }
 
+  function sanitizeCssColor(value) {
+    if (typeof value !== 'string') return '';
+    const trimmed = value.trim().toLowerCase();
+    if (
+      trimmed === 'transparent' ||
+      /^#[0-9a-f]{3,8}$/.test(trimmed) ||
+      /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(\s*,\s*(0|1|0?\.\d+))?\s*\)$/.test(trimmed)
+    ) {
+      return trimmed;
+    }
+    return '';
+  }
+
+  const ALLOWED_HTML_TAGS = new Set([
+    'B', 'STRONG', 'I', 'EM', 'U', 'BR', 'DIV', 'P', 'SPAN', 'FONT', 'UL', 'LI'
+  ]);
+  const DROPPED_HTML_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META'
+  ]);
+
+  function sanitizeNode(node, doc) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return doc.createTextNode(node.textContent || '');
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return null;
+    }
+
+    const tag = node.tagName.toUpperCase();
+    if (DROPPED_HTML_TAGS.has(tag)) {
+      return null;
+    }
+
+    if (!ALLOWED_HTML_TAGS.has(tag)) {
+      const frag = doc.createDocumentFragment();
+      for (const child of node.childNodes) {
+        const cleanChild = sanitizeNode(child, doc);
+        if (cleanChild) frag.appendChild(cleanChild);
+      }
+      return frag;
+    }
+
+    const cleanEl = doc.createElement(tag.toLowerCase());
+
+    if (tag === 'UL') {
+      const cls = node.getAttribute('class') || '';
+      if (cls.includes('list-dash')) {
+        cleanEl.className = 'list-dash';
+      } else if (cls.includes('list-check')) {
+        cleanEl.className = 'list-check';
+      }
+    }
+
+    if (tag === 'LI' && node.hasAttribute('data-checked')) {
+      cleanEl.dataset.checked = node.getAttribute('data-checked') === 'true' ? 'true' : 'false';
+    }
+
+    if (tag === 'FONT' && node.hasAttribute('color')) {
+      const safeColor = sanitizeCssColor(node.getAttribute('color'));
+      if (safeColor) cleanEl.setAttribute('color', safeColor);
+    }
+
+    if (node.style) {
+      const safeColor = sanitizeCssColor(node.style.color);
+      if (safeColor) cleanEl.style.color = safeColor;
+      const safeBg = sanitizeCssColor(node.style.backgroundColor);
+      if (safeBg) cleanEl.style.backgroundColor = safeBg;
+    }
+
+    for (const child of node.childNodes) {
+      const cleanChild = sanitizeNode(child, doc);
+      if (cleanChild) cleanEl.appendChild(cleanChild);
+    }
+    return cleanEl;
+  }
+
+  function sanitizeNoteHtml(html) {
+    if (typeof html !== 'string' || !html) return '';
+    const parser = new DOMParser();
+    const parsed = parser.parseFromString(html, 'text/html');
+    const outDoc = document.implementation.createHTMLDocument('');
+    const container = outDoc.createElement('div');
+    for (const child of parsed.body.childNodes) {
+      const cleanChild = sanitizeNode(child, outDoc);
+      if (cleanChild) container.appendChild(cleanChild);
+    }
+    return container.innerHTML;
+  }
+
+  function sanitizeNoteItem(rawNote) {
+    if (!rawNote || typeof rawNote !== 'object') return null;
+    const isTable = rawNote.type === 'table';
+    if (isTable) {
+      const rows = Array.isArray(rawNote.rows) && rawNote.rows.length > 0
+        ? rawNote.rows.slice(0, 100).map((row) =>
+            Array.isArray(row) ? row.slice(0, 30).map((cell) => String(cell ?? '')) : ['']
+          )
+        : [['', ''], ['', ''], ['', '']];
+      return {
+        id: typeof rawNote.id === 'string' && rawNote.id ? rawNote.id.slice(0, 128) : createId(),
+        type: 'table',
+        name: typeof rawNote.name === 'string' ? rawNote.name : '',
+        rows,
+        open: Boolean(rawNote.open)
+      };
+    }
+
+    const isHtml = Boolean(rawNote.isHtml);
+    const rawContent = typeof rawNote.content === 'string' ? rawNote.content : '';
+    return {
+      id: typeof rawNote.id === 'string' && rawNote.id ? rawNote.id.slice(0, 128) : createId(),
+      type: 'note',
+      name: typeof rawNote.name === 'string' ? rawNote.name : '',
+      content: isHtml ? sanitizeNoteHtml(rawContent) : rawContent,
+      isHtml,
+      checked: Boolean(rawNote.checked),
+      open: Boolean(rawNote.open)
+    };
+  }
+
+  function sanitizeState(rawState) {
+    const themes = Array.isArray(rawState?.themes)
+      ? rawState.themes.slice(0, 200).map((t) => {
+          if (!t || typeof t !== 'object') return null;
+          const notes = Array.isArray(t.notes)
+            ? t.notes.map(sanitizeNoteItem).filter(Boolean)
+            : [];
+          return {
+            id: typeof t.id === 'string' && t.id ? t.id.slice(0, 128) : createId(),
+            name: typeof t.name === 'string' ? t.name : '',
+            sidebarOpen: t.sidebarOpen !== false,
+            notes
+          };
+        }).filter(Boolean)
+      : [];
+
+    const selectedThemeId =
+      typeof rawState?.selectedThemeId === 'string' &&
+      themes.some((t) => t.id === rawState.selectedThemeId)
+        ? rawState.selectedThemeId
+        : (themes[0]?.id ?? null);
+
+    return {
+      selectedThemeId,
+      themes,
+      updatedAt: typeof rawState?.updatedAt === 'number' && rawState.updatedAt >= 0 ? rawState.updatedAt : 0
+    };
+  }
+
   function getEditorInitialHtml(note) {
     if (note.isHtml) {
-      return note.content || '';
+      return sanitizeNoteHtml(note.content || '');
     }
     return escapeHtml(note.content || '').replace(/\r?\n/g, '<br>');
   }
@@ -45,11 +194,7 @@
       if (raw !== null) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.themes)) {
-          return {
-            selectedThemeId: parsed.selectedThemeId ?? (parsed.themes[0]?.id ?? null),
-            themes: parsed.themes,
-            updatedAt: parsed.updatedAt || 0
-          };
+          return sanitizeState(parsed);
         }
       }
     } catch {
@@ -438,7 +583,7 @@
     }
 
     function syncEditorToNote() {
-      note.content = editor.innerHTML;
+      note.content = sanitizeNoteHtml(editor.innerHTML);
       note.isHtml = true;
       saveState();
     }
@@ -1254,13 +1399,23 @@
 
   function triggerGoogleSignIn(selectAccount = false) {
     if (!cloudSync) {
-      showAuthScreen('Connexion Google indisponible hors ligne.');
+      showAuthScreen('Connexion Google en cours de chargement ou indisponible hors ligne.');
       return;
     }
     authErrorEl.hidden = true;
     cloudSync.signIn({ selectAccount }).catch((err) => {
       console.error('Sign in error:', err);
-      if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (code === 'auth/popup-blocked') {
+        showAuthScreen('Pop-up bloqué : autorisez les fenêtres pop-up pour vous connecter avec Google.');
+      } else if (code === 'auth/unauthorized-domain') {
+        showAuthScreen('Domaine non autorisé dans Firebase Authentication.');
+      } else if (code === 'auth/network-request-failed') {
+        showAuthScreen('Connexion réseau requise pour se connecter à Google.');
+      } else {
         showAuthScreen('Impossible de se connecter à Google.');
       }
     });
@@ -1367,6 +1522,9 @@
   }
 
   if (hasFirebaseConfig) {
+    if (loginGoogleBtn) {
+      loginGoogleBtn.disabled = true;
+    }
     import('./sync.js')
       .then(({ initCloudSync }) => {
         cloudSync = initCloudSync({
@@ -1380,7 +1538,7 @@
 
               const userKey = getActiveStorageKey();
               const hasSavedUserCache = localStorage.getItem(userKey) !== null;
-              state = hasSavedUserCache ? loadState(userKey) : (guestState || loadState(userKey));
+              state = hasSavedUserCache ? loadState(userKey) : sanitizeState(guestState || loadState(userKey));
               saveState(true);
               showAppScreen();
               renderAccountBar();
@@ -1408,18 +1566,20 @@
             return state;
           },
           applyRemoteState(remote) {
-            state = {
-              selectedThemeId: remote.selectedThemeId ?? (remote.themes[0]?.id ?? null),
-              themes: remote.themes,
-              updatedAt: remote.updatedAt || Date.now()
-            };
+            state = sanitizeState(remote);
             saveState(true);
             renderAll();
           }
         });
+        if (loginGoogleBtn) {
+          loginGoogleBtn.disabled = false;
+        }
       })
       .catch((err) => {
         console.error('Sync module error:', err);
+        if (loginGoogleBtn) {
+          loginGoogleBtn.disabled = false;
+        }
       });
   }
 })();
