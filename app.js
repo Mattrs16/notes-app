@@ -1377,7 +1377,7 @@
 
   if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
     });
   }
 
@@ -1532,7 +1532,7 @@
     if (loginGoogleBtn) {
       loginGoogleBtn.disabled = true;
     }
-    import('./sync.js')
+    import('./sync.js?v=9')
       .then(({ initCloudSync }) => {
         cloudSync = initCloudSync({
           onAuthChange(user) {

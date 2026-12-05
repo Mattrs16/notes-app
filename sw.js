@@ -1,11 +1,11 @@
-const CACHE_NAME = 'notes-v8';
+const CACHE_NAME = 'notes-v9';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './firebase-config.js',
-  './sync.js',
+  './styles.css?v=9',
+  './app.js?v=9',
+  './firebase-config.js?v=9',
+  './sync.js?v=9',
   './manifest.json',
   './icon-180.png',
   './icon-192.png',
@@ -14,7 +14,17 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        ASSETS.map((asset) =>
+          fetch(new Request(asset, { cache: 'reload' })).then((res) => {
+            if (res && res.ok) {
+              return cache.put(asset, res);
+            }
+          }).catch(() => {})
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -44,7 +54,7 @@ self.addEventListener('fetch', (event) => {
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request.url, { cache: 'no-cache' })
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
@@ -53,6 +63,25 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  const isCodeAsset =
+    isSameOrigin &&
+    (url.pathname.endsWith('.js') || url.pathname.endsWith('.css'));
+
+  if (isCodeAsset) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request))
     );
     return;
   }
