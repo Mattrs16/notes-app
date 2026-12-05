@@ -126,9 +126,12 @@
     const isTable = rawNote.type === 'table';
     if (isTable) {
       const rows = Array.isArray(rawNote.rows) && rawNote.rows.length > 0
-        ? rawNote.rows.slice(0, 100).map((row) =>
-            Array.isArray(row) ? row.slice(0, 30).map((cell) => String(cell ?? '')) : ['']
-          )
+        ? rawNote.rows.slice(0, 100).map((row) => {
+            const cells = Array.isArray(row)
+              ? row
+              : (row && Array.isArray(row.cells) ? row.cells : ['']);
+            return cells.slice(0, 30).map((cell) => String(cell ?? ''));
+          })
         : [['', ''], ['', ''], ['', '']];
       return {
         id: typeof rawNote.id === 'string' && rawNote.id ? rawNote.id.slice(0, 128) : createId(),

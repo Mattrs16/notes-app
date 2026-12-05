@@ -58,12 +58,54 @@ export function initCloudSync(bridge) {
     }
   }
 
+  function encodeThemesForFirestore(themes) {
+    if (!Array.isArray(themes)) return [];
+    return themes.map((theme) => ({
+      ...theme,
+      notes: Array.isArray(theme.notes)
+        ? theme.notes.map((item) => {
+            if (item && item.type === 'table' && Array.isArray(item.rows)) {
+              return {
+                ...item,
+                rows: item.rows.map((row) =>
+                  Array.isArray(row) ? { cells: row.map((c) => String(c ?? '')) } : row
+                )
+              };
+            }
+            return item;
+          })
+        : []
+    }));
+  }
+
+  function decodeThemesFromFirestore(themes) {
+    if (!Array.isArray(themes)) return [];
+    return themes.map((theme) => ({
+      ...theme,
+      notes: Array.isArray(theme.notes)
+        ? theme.notes.map((item) => {
+            if (item && item.type === 'table' && Array.isArray(item.rows)) {
+              return {
+                ...item,
+                rows: item.rows.map((row) => {
+                  if (Array.isArray(row)) return row;
+                  if (row && Array.isArray(row.cells)) return row.cells;
+                  return [''];
+                })
+              };
+            }
+            return item;
+          })
+        : []
+    }));
+  }
+
   async function writeRemote(user, state) {
     if (!user || !state) return;
     const ref = doc(db, 'users', user.uid, 'app', 'notes');
     await setDoc(ref, {
       selectedThemeId: state.selectedThemeId ?? null,
-      themes: Array.isArray(state.themes) ? state.themes : [],
+      themes: encodeThemesForFirestore(state.themes),
       updatedAt: state.updatedAt || Date.now(),
       lastClientId: clientId
     });
@@ -98,7 +140,7 @@ export function initCloudSync(bridge) {
         }
         bridge.applyRemoteState({
           selectedThemeId: remote.selectedThemeId ?? null,
-          themes: Array.isArray(remote.themes) ? remote.themes : [],
+          themes: decodeThemesFromFirestore(remote.themes),
           updatedAt: remote.updatedAt || Date.now()
         });
       },
