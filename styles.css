@@ -52,7 +52,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
 }
 
 .auth-card {
@@ -80,13 +80,20 @@ body {
 .auth-btn-primary,
 .auth-btn-secondary {
   width: 100%;
+  min-height: 44px;
   border-radius: 7px;
   padding: 11px 14px;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.auth-btn-primary:disabled,
+.auth-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .auth-btn-primary {

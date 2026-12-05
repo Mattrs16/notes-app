@@ -1413,10 +1413,14 @@
         showAuthScreen('Pop-up bloqué : autorisez les fenêtres pop-up pour vous connecter avec Google.');
       } else if (code === 'auth/unauthorized-domain') {
         showAuthScreen('Domaine non autorisé dans Firebase Authentication.');
+      } else if (code === 'auth/permission-denied-on-the-service' || code.startsWith('auth/requests-from-referer-')) {
+        showAuthScreen('Clé API bloquée dans Google Cloud (vérifiez les API et Sites Web autorisés).');
+      } else if (code === 'auth/api-key-not-valid') {
+        showAuthScreen('Clé API Firebase invalide.');
       } else if (code === 'auth/network-request-failed') {
         showAuthScreen('Connexion réseau requise pour se connecter à Google.');
       } else {
-        showAuthScreen('Impossible de se connecter à Google.');
+        showAuthScreen(code ? `Impossible de se connecter à Google (${code}).` : 'Impossible de se connecter à Google.');
       }
     });
   }
