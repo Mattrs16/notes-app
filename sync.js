@@ -109,25 +109,30 @@ export function initCloudSync(bridge) {
   });
 
   return {
-    async signIn() {
+    async signIn({ selectAccount = false } = {}) {
+      const authProvider = new GoogleAuthProvider();
+      if (selectAccount) {
+        authProvider.setCustomParameters({ prompt: 'select_account' });
+      }
+
       const isiOS = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
       const isStandalone =
         window.navigator.standalone === true ||
         window.matchMedia('(display-mode: standalone)').matches;
 
       if (isiOS && isStandalone) {
-        await signInWithRedirect(auth, provider);
+        await signInWithRedirect(auth, authProvider);
         return;
       }
 
       try {
-        await signInWithPopup(auth, provider);
+        await signInWithPopup(auth, authProvider);
       } catch (err) {
         if (
           err?.code === 'auth/popup-blocked' ||
           err?.code === 'auth/operation-not-supported-in-this-environment'
         ) {
-          await signInWithRedirect(auth, provider);
+          await signInWithRedirect(auth, authProvider);
         } else {
           throw err;
         }

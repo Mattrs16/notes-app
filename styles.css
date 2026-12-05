@@ -35,7 +35,84 @@ body {
   height: 100vh;
   height: 100dvh;
   width: 100%;
-  overflow: hidden;
+  overflow: clip;
+}
+
+.app[hidden],
+.auth-screen[hidden] {
+  display: none;
+}
+
+/* Minimal login screen */
+.auth-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--bg-main);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.auth-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.auth-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-btn-primary,
+.auth-btn-secondary {
+  width: 100%;
+  border-radius: 7px;
+  padding: 11px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.auth-btn-primary {
+  background: var(--text-primary);
+  color: #ffffff;
+  border: 1px solid var(--text-primary);
+}
+
+.auth-btn-primary:hover {
+  opacity: 0.88;
+}
+
+.auth-btn-secondary {
+  background: var(--bg-main);
+  color: var(--text-primary);
+  border: 1px solid var(--border-frame);
+}
+
+.auth-btn-secondary:hover {
+  background: var(--bg-sidebar);
+}
+
+.auth-error {
+  font-size: 13px;
+  color: var(--danger);
+  text-align: center;
 }
 
 /* Left overview sidebar */
@@ -50,12 +127,54 @@ body {
   flex-shrink: 0;
 }
 
+.sidebar-account {
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.account-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-provider {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.account-action-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.account-action-btn:hover {
+  color: var(--text-primary);
+}
+
 .sidebar-top {
-  padding: 16px 16px 12px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border-light);
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 10px;
 }
 
@@ -680,8 +799,21 @@ body {
     border-right: none;
   }
 
+  .sidebar-account {
+    padding: calc(12px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) 10px calc(18px + env(safe-area-inset-left));
+  }
+
+  .account-status {
+    font-size: 13px;
+  }
+
+  .account-action-btn {
+    font-size: 13px;
+    padding: 4px 0;
+  }
+
   .sidebar-top {
-    padding: calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) 12px calc(18px + env(safe-area-inset-left));
+    padding: 12px calc(18px + env(safe-area-inset-right)) 12px calc(18px + env(safe-area-inset-left));
   }
 
   .theme-overview {

@@ -13,11 +13,22 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div class="auth-screen" id="auth-screen" hidden>
+    <div class="auth-card">
+      <h1 class="auth-title">Notes</h1>
+      <div class="auth-actions">
+        <button type="button" class="auth-btn-primary" id="login-google-btn">Continuer avec Google</button>
+        <button type="button" class="auth-btn-secondary" id="login-guest-btn">Continuer en invité</button>
+      </div>
+      <p class="auth-error" id="auth-error" hidden></p>
+    </div>
+  </div>
+
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar" aria-label="Aperçu des thèmes et notes">
+      <div class="sidebar-account" id="sidebar-account"></div>
       <div class="sidebar-top">
         <button type="button" class="btn-minimal" id="add-theme-btn">+ Thème</button>
-        <button type="button" class="btn-subtle" id="auth-btn" hidden></button>
       </div>
       <nav class="theme-overview" id="theme-overview"></nav>
     </aside>

@@ -1,5 +1,7 @@
 (() => {
   const STORAGE_KEY = 'notes_themes_v1';
+  const AUTH_MODE_KEY = 'notes_auth_mode_v1';
+  const LAST_USER_KEY = 'notes_last_user_v1';
 
   const TEXT_COLORS = [
     '#1d1d1f',
@@ -78,18 +80,59 @@
     };
   }
 
+  function readLastUser() {
+    try {
+      const raw = localStorage.getItem(LAST_USER_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.uid ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeLastUser(user) {
+    try {
+      if (!user) {
+        localStorage.removeItem(LAST_USER_KEY);
+      } else {
+        localStorage.setItem(
+          LAST_USER_KEY,
+          JSON.stringify({
+            uid: user.uid,
+            email: user.email || '',
+            displayName: user.displayName || ''
+          })
+        );
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  const fbCfg = window.FIREBASE_CONFIG;
+  const hasFirebaseConfig = Boolean(
+    fbCfg && fbCfg.apiKey && fbCfg.projectId && fbCfg.appId && window.location.protocol !== 'file:'
+  );
+
   let currentUid = null;
+  let currentUser = null;
   let cloudSync = null;
   let state = loadState(STORAGE_KEY);
   let pendingConfirmKey = null;
   let pendingConfirmTimer = null;
   let editingCollapsedNoteId = null;
 
+  const authScreenEl = document.getElementById('auth-screen');
+  const loginGoogleBtn = document.getElementById('login-google-btn');
+  const loginGuestBtn = document.getElementById('login-guest-btn');
+  const authErrorEl = document.getElementById('auth-error');
   const appEl = document.getElementById('app');
+  const mainEl = document.getElementById('main');
+  const sidebarAccountEl = document.getElementById('sidebar-account');
   const overviewEl = document.getElementById('theme-overview');
   const workspaceEl = document.getElementById('theme-workspace');
   const addThemeBtn = document.getElementById('add-theme-btn');
-  const authBtn = document.getElementById('auth-btn');
   const mobileBackBtn = document.getElementById('mobile-back-btn');
 
   const measureSpan = document.createElement('span');
@@ -268,6 +311,8 @@
       themeBtn.textContent = theme.name.trim() || 'Sans titre';
       themeBtn.addEventListener('click', () => {
         clearConfirm();
+        appEl.scrollLeft = 0;
+        appEl.scrollTop = 0;
         const isMobile = window.innerWidth <= 720;
         if (!isMobile && state.selectedThemeId === theme.id && theme.notes.length > 0) {
           theme.sidebarOpen = !(theme.sidebarOpen !== false);
@@ -279,6 +324,7 @@
         saveState();
         appEl.classList.add('mobile-detail');
         renderAll();
+        mainEl.scrollTop = 0;
       });
       row.appendChild(themeBtn);
 
@@ -334,14 +380,21 @@
           noteBtn.textContent = note.name.trim() || 'Sans titre';
           noteBtn.addEventListener('click', () => {
             clearConfirm();
+            appEl.scrollLeft = 0;
+            appEl.scrollTop = 0;
             state.selectedThemeId = theme.id;
             note.open = true;
             saveState();
             appEl.classList.add('mobile-detail');
             renderAll();
             const cardEl = workspaceEl.querySelector(`[data-note-id="${note.id}"]`);
-            if (cardEl) {
-              cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            if (cardEl && mainEl) {
+              const delay = window.innerWidth <= 720 ? 220 : 0;
+              setTimeout(() => {
+                appEl.scrollLeft = 0;
+                const top = Math.max(0, cardEl.offsetTop - 64);
+                mainEl.scrollTo({ top, behavior: 'smooth' });
+              }, delay);
             }
           });
           notesList.appendChild(noteBtn);
@@ -1147,6 +1200,7 @@
 
   mobileBackBtn.addEventListener('click', () => {
     clearConfirm();
+    appEl.scrollLeft = 0;
     appEl.classList.remove('mobile-detail');
   });
 
@@ -1179,39 +1233,176 @@
     });
   }
 
-  const fbCfg = window.FIREBASE_CONFIG;
-  if (fbCfg && fbCfg.apiKey && fbCfg.projectId && fbCfg.appId && window.location.protocol !== 'file:') {
+  function showAuthScreen(errorMessage = '') {
+    appEl.hidden = true;
+    authScreenEl.hidden = false;
+    if (errorMessage) {
+      authErrorEl.textContent = errorMessage;
+      authErrorEl.hidden = false;
+    } else {
+      authErrorEl.textContent = '';
+      authErrorEl.hidden = true;
+    }
+  }
+
+  function showAppScreen() {
+    authScreenEl.hidden = true;
+    appEl.hidden = false;
+    appEl.scrollLeft = 0;
+    authErrorEl.hidden = true;
+  }
+
+  function triggerGoogleSignIn(selectAccount = false) {
+    if (!cloudSync) {
+      showAuthScreen('Connexion Google indisponible hors ligne.');
+      return;
+    }
+    authErrorEl.hidden = true;
+    cloudSync.signIn({ selectAccount }).catch((err) => {
+      console.error('Sign in error:', err);
+      if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
+        showAuthScreen('Impossible de se connecter à Google.');
+      }
+    });
+  }
+
+  function renderAccountBar() {
+    if (!sidebarAccountEl) return;
+    sidebarAccountEl.innerHTML = '';
+
+    const status = document.createElement('div');
+    status.className = 'account-status';
+
+    const actions = document.createElement('div');
+    actions.className = 'account-actions';
+
+    if (currentUser) {
+      const providerSpan = document.createElement('span');
+      providerSpan.className = 'account-provider';
+      providerSpan.textContent = 'Google';
+
+      const identity = currentUser.email || currentUser.displayName || '';
+      status.appendChild(providerSpan);
+      if (identity) {
+        status.appendChild(document.createTextNode(` · ${identity}`));
+      }
+
+      const switchBtn = document.createElement('button');
+      switchBtn.type = 'button';
+      switchBtn.className = 'account-action-btn';
+      switchBtn.textContent = 'Changer de compte';
+      switchBtn.addEventListener('click', () => {
+        triggerGoogleSignIn(true);
+      });
+
+      const logoutBtn = document.createElement('button');
+      logoutBtn.type = 'button';
+      logoutBtn.className = 'account-action-btn';
+      logoutBtn.textContent = 'Déconnexion';
+      logoutBtn.addEventListener('click', () => {
+        localStorage.removeItem(AUTH_MODE_KEY);
+        writeLastUser(null);
+        currentUser = null;
+        currentUid = null;
+        if (cloudSync) {
+          cloudSync.signOutUser().catch((err) => console.error('Sign out error:', err));
+        }
+        state = loadState(STORAGE_KEY);
+        showAuthScreen();
+      });
+
+      actions.appendChild(switchBtn);
+      actions.appendChild(logoutBtn);
+    } else {
+      status.textContent = 'Invité';
+
+      if (hasFirebaseConfig) {
+        const loginBtn = document.createElement('button');
+        loginBtn.type = 'button';
+        loginBtn.className = 'account-action-btn';
+        loginBtn.textContent = 'Connexion Google';
+        loginBtn.addEventListener('click', () => {
+          triggerGoogleSignIn(false);
+        });
+        actions.appendChild(loginBtn);
+      }
+    }
+
+    sidebarAccountEl.appendChild(status);
+    if (actions.children.length > 0) {
+      sidebarAccountEl.appendChild(actions);
+    }
+  }
+
+  loginGuestBtn?.addEventListener('click', () => {
+    localStorage.setItem(AUTH_MODE_KEY, 'guest');
+    currentUser = null;
+    currentUid = null;
+    state = loadState(STORAGE_KEY);
+    showAppScreen();
+    renderAccountBar();
+    renderAll();
+  });
+
+  loginGoogleBtn?.addEventListener('click', () => {
+    triggerGoogleSignIn(false);
+  });
+
+  const savedAuthMode = localStorage.getItem(AUTH_MODE_KEY);
+  const savedLastUser = readLastUser();
+
+  if (savedAuthMode === 'google' && savedLastUser && hasFirebaseConfig) {
+    currentUser = savedLastUser;
+    currentUid = savedLastUser.uid;
+    state = loadState(getActiveStorageKey());
+    showAppScreen();
+    renderAccountBar();
+    renderAll();
+  } else if (savedAuthMode === 'guest' || !hasFirebaseConfig) {
+    showAppScreen();
+    renderAccountBar();
+    renderAll();
+  } else {
+    showAuthScreen();
+  }
+
+  if (hasFirebaseConfig) {
     import('./sync.js')
       .then(({ initCloudSync }) => {
-        let currentUser = null;
-
-        function updateAuthBtn() {
-          if (!authBtn) return;
-          authBtn.hidden = false;
-          if (currentUser) {
-            authBtn.textContent = 'Déconnexion';
-            authBtn.title = currentUser.email || currentUser.displayName || '';
-          } else {
-            authBtn.textContent = 'Connexion';
-            authBtn.title = '';
-          }
-        }
-
         cloudSync = initCloudSync({
           onAuthChange(user) {
-            const guestState = !currentUid ? state : null;
-            currentUser = user;
-            currentUid = user ? user.uid : null;
-            if (currentUid) {
+            if (user) {
+              const guestState = !currentUid ? state : null;
+              currentUser = user;
+              currentUid = user.uid;
+              localStorage.setItem(AUTH_MODE_KEY, 'google');
+              writeLastUser(user);
+
               const userKey = getActiveStorageKey();
               const hasSavedUserCache = localStorage.getItem(userKey) !== null;
               state = hasSavedUserCache ? loadState(userKey) : (guestState || loadState(userKey));
               saveState(true);
-            } else {
-              state = loadState(STORAGE_KEY);
+              showAppScreen();
+              renderAccountBar();
+              renderAll();
+              return;
             }
-            updateAuthBtn();
-            renderAll();
+
+            currentUser = null;
+            currentUid = null;
+            writeLastUser(null);
+
+            const mode = localStorage.getItem(AUTH_MODE_KEY);
+            if (mode === 'guest') {
+              state = loadState(STORAGE_KEY);
+              showAppScreen();
+              renderAccountBar();
+              renderAll();
+            } else {
+              localStorage.removeItem(AUTH_MODE_KEY);
+              state = loadState(STORAGE_KEY);
+              showAuthScreen();
+            }
           },
           getLocalState() {
             return state;
@@ -1226,22 +1417,9 @@
             renderAll();
           }
         });
-
-        if (cloudSync && authBtn) {
-          updateAuthBtn();
-          authBtn.addEventListener('click', () => {
-            if (currentUser) {
-              cloudSync.signOutUser().catch((err) => console.error('Sign out error:', err));
-            } else {
-              cloudSync.signIn().catch((err) => console.error('Sign in error:', err));
-            }
-          });
-        }
       })
       .catch((err) => {
         console.error('Sync module error:', err);
       });
   }
-
-  renderAll();
 })();
