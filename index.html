@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Notes">
+  <meta name="theme-color" content="#f5f5f7">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+  <link rel="manifest" href="manifest.json">
+  <title>Notes</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="Aperçu des thèmes et notes">
+      <div class="sidebar-top">
+        <button type="button" class="btn-minimal" id="add-theme-btn">+ Thème</button>
+        <button type="button" class="btn-subtle" id="auth-btn" hidden></button>
+      </div>
+      <nav class="theme-overview" id="theme-overview"></nav>
+    </aside>
+
+    <main class="main" id="main">
+      <div class="mobile-bar">
+        <button type="button" class="btn-minimal" id="mobile-back-btn">Thèmes</button>
+      </div>
+      <div class="theme-workspace" id="theme-workspace"></div>
+    </main>
+  </div>
+
+  <script src="firebase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

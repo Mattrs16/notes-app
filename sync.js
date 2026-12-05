@@ -1,0 +1,156 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  onAuthStateChanged,
+  signOut
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  doc,
+  setDoc,
+  onSnapshot
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+export function initCloudSync(bridge) {
+  const cfg = window.FIREBASE_CONFIG;
+  if (!cfg || !cfg.apiKey || !cfg.projectId || !cfg.appId) {
+    return null;
+  }
+
+  const app = initializeApp(cfg);
+  const auth = getAuth(app);
+  let db;
+  try {
+    db = initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
+    });
+  } catch {
+    db = getFirestore(app);
+  }
+
+  const provider = new GoogleAuthProvider();
+  const clientId =
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+  let currentUser = null;
+  let unsubscribeDoc = null;
+  let pushTimer = null;
+
+  getRedirectResult(auth).catch((err) => {
+    console.error('Auth redirect error:', err);
+  });
+
+  function stopListening() {
+    if (unsubscribeDoc) {
+      unsubscribeDoc();
+      unsubscribeDoc = null;
+    }
+  }
+
+  async function writeRemote(user, state) {
+    if (!user || !state) return;
+    const ref = doc(db, 'users', user.uid, 'app', 'notes');
+    await setDoc(ref, {
+      selectedThemeId: state.selectedThemeId ?? null,
+      themes: Array.isArray(state.themes) ? state.themes : [],
+      updatedAt: state.updatedAt || Date.now(),
+      lastClientId: clientId
+    });
+  }
+
+  onAuthStateChanged(auth, (user) => {
+    stopListening();
+    currentUser = user || null;
+    bridge.onAuthChange(currentUser);
+
+    if (!currentUser) {
+      return;
+    }
+
+    const ref = doc(db, 'users', currentUser.uid, 'app', 'notes');
+    unsubscribeDoc = onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) {
+          const localState = bridge.getLocalState();
+          if (localState && Array.isArray(localState.themes) && localState.themes.length > 0) {
+            writeRemote(currentUser, localState).catch((err) => {
+              console.error('Initial Firestore migration error:', err);
+            });
+          }
+          return;
+        }
+
+        const remote = snap.data();
+        if (remote.lastClientId === clientId) {
+          return;
+        }
+        bridge.applyRemoteState({
+          selectedThemeId: remote.selectedThemeId ?? null,
+          themes: Array.isArray(remote.themes) ? remote.themes : [],
+          updatedAt: remote.updatedAt || Date.now()
+        });
+      },
+      (err) => {
+        console.error('Firestore sync error:', err);
+      }
+    );
+  });
+
+  return {
+    async signIn() {
+      const isiOS = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+      const isStandalone =
+        window.navigator.standalone === true ||
+        window.matchMedia('(display-mode: standalone)').matches;
+
+      if (isiOS && isStandalone) {
+        await signInWithRedirect(auth, provider);
+        return;
+      }
+
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        if (
+          err?.code === 'auth/popup-blocked' ||
+          err?.code === 'auth/operation-not-supported-in-this-environment'
+        ) {
+          await signInWithRedirect(auth, provider);
+        } else {
+          throw err;
+        }
+      }
+    },
+
+    async signOutUser() {
+      stopListening();
+      await signOut(auth);
+    },
+
+    pushState(state) {
+      if (!currentUser) return;
+      if (pushTimer) {
+        clearTimeout(pushTimer);
+      }
+      const userSnapshot = currentUser;
+      pushTimer = setTimeout(() => {
+        pushTimer = null;
+        writeRemote(userSnapshot, state).catch((err) => {
+          console.error('Firestore write error:', err);
+        });
+      }, 400);
+    }
+  };
+}
