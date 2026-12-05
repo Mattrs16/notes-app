@@ -1,8 +1,99 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structure:
+//
+// Document Path: users/{userId}/app/notes
+// Fields (all required on create and update):
+//   - selectedThemeId: string | null (optional value via null; max 128 chars when string)
+//       Currently selected theme ID, or null if none is selected.
+//   - themes: list (max 200 elements)
+//       List of theme maps ({ id, name, sidebarOpen, notes }).
+//       Note: Firestore Security Rules CEL does not support iterating over
+//       arbitrary list elements or checking total payload byte size; Firestore
+//       natively enforces a hard 1 MiB maximum document size.
+//   - updatedAt: number (>= 0)
+//       Client timestamp in epoch milliseconds.
+//   - lastClientId: string (1 to 128 chars)
+//       Unique identifier of the client instance that performed the write.
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path identified by userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that all required top-level fields are present
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that no extraneous top-level fields are present
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate a nullable string identifier with an upper length bound
+    function isValidNullableId(value, maxLen) {
+      return value == null || (value is string && value.size() <= maxLen);
+    }
+
+    // Validate a required non-empty string with an upper length bound
+    function isValidNonEmptyString(value, maxLen) {
+      return value is string && value.size() > 0 && value.size() <= maxLen;
+    }
+
+    // Validate that a value is a list within the maximum element bound
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate the users/{userId}/app/notes document on create and update
+    function isValidNotesDoc(data) {
+      let allowedFields = ['selectedThemeId', 'themes', 'updatedAt', 'lastClientId'];
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(allowedFields) &&
+             isValidNullableId(data.selectedThemeId, 128) &&
+             isValidList(data.themes, 200) &&
+             data.updatedAt is number && data.updatedAt >= 0 &&
+             isValidNonEmptyString(data.lastClientId, 128);
+    }
+
+    // ===============================================================
+    // Collection / Document Rules
+    // ===============================================================
+
+    // Restrict access strictly to the owner's single notes state document
+    match /users/{userId}/app/notes {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidNotesDoc(request.resource.data);
+      allow update: if isOwner(userId) && isValidNotesDoc(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny all other collections, documents, and subcollections
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
