@@ -20,7 +20,7 @@ import {
 
 export function initCloudSync(bridge) {
   const cfg = window.FIREBASE_CONFIG;
-  if (!cfg || !cfg.apiKey || !cfg.projectId || !cfg.appId) {
+  if (!cfg || !cfg.apiKey || !cfg.authDomain || !cfg.projectId) {
     return null;
   }
 

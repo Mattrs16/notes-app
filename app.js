@@ -260,7 +260,7 @@
 
   const fbCfg = window.FIREBASE_CONFIG;
   const hasFirebaseConfig = Boolean(
-    fbCfg && fbCfg.apiKey && fbCfg.projectId && fbCfg.appId && window.location.protocol !== 'file:'
+    fbCfg && fbCfg.apiKey && fbCfg.authDomain && fbCfg.projectId && window.location.protocol !== 'file:'
   );
 
   let currentUid = null;
@@ -1532,7 +1532,7 @@
     if (loginGoogleBtn) {
       loginGoogleBtn.disabled = true;
     }
-    import('./sync.js?v=10')
+    import('./sync.js?v=11')
       .then(({ initCloudSync }) => {
         cloudSync = initCloudSync({
           onAuthChange(user) {
